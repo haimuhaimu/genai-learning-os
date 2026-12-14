@@ -75,9 +75,9 @@ export function sanitizeEvidenceRecord(raw: unknown): StrategyEvidenceRecord | n
     missionCompletion: safeMissionCompletion(Reflect.get(raw, 'missionCompletion')),
   }
 }
-export function readStrategyEvidence(storage: Pick<Storage, 'getItem'> = localStorage): StrategyEvidenceRecord[] {
+export function readStrategyEvidence(storage?: Pick<Storage, 'getItem'>): StrategyEvidenceRecord[] {
   try {
-    const parsed = JSON.parse(storage.getItem(STRATEGY_EVIDENCE_KEY) ?? '[]')
+    const parsed = JSON.parse((storage ?? localStorage).getItem(STRATEGY_EVIDENCE_KEY) ?? '[]')
     if (!Array.isArray(parsed)) return []
     const byCase = new Map<CaseId, StrategyEvidenceRecord>()
     for (const item of parsed.slice(0, MAX_RECORDS * 2)) {
@@ -105,10 +105,10 @@ export function mergeStrategyEvidence(records: StrategyEvidenceRecord[], incomin
   } : { ...safe, missionEvidence, missionCompletion }
   return [merged, ...records.filter((item) => item.caseId !== safe.caseId)].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).slice(0, MAX_RECORDS)
 }
-export function saveStrategyEvidence(record: StrategyEvidenceRecord, storage: EvidenceStorage = localStorage) {
+export function saveStrategyEvidence(record: StrategyEvidenceRecord, storage?: EvidenceStorage) {
   try {
     const next = mergeStrategyEvidence(readStrategyEvidence(storage), record)
-    storage.setItem(STRATEGY_EVIDENCE_KEY, JSON.stringify(next))
+    ;(storage ?? localStorage).setItem(STRATEGY_EVIDENCE_KEY, JSON.stringify(next))
     if (typeof window !== 'undefined') {
       const saved = next.find((item) => item.caseId === record.caseId)
       if (saved) window.dispatchEvent(new CustomEvent<StrategyEvidenceChangeDetail>(STRATEGY_EVIDENCE_EVENT, { detail: { caseId: saved.caseId, level: saved.level, summarySaved: record.level >= 2 && Boolean(record.summaryText) } }))

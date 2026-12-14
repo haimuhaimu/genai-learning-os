@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { saveMissionSnapshot } from '../../resourceLoop'
+import { isSessionOnly, saveMissionSnapshot } from '../../resourceLoop'
 import type { CaseId } from './caseCatalog'
 import { compareEvidence } from './missionEngine'
 import type { ControlValues, DecisionEvidence, MissionSpec, MissionSnapshot } from './types'
@@ -11,7 +11,7 @@ export default function MissionComparisonPanel({ caseId, mission, controls, base
   const deltas = compareEvidence(reference, current, mission.gates)
   const save = () => {
     const next = { controls: { ...controls }, metrics: current.metrics.map(({ id, label, display, value }) => ({ id, label, display, value })), savedAt: new Date().toISOString() }
-    saveMissionSnapshot(caseId, next); onSnapshot(next); setStatus(snapshot ? '自定义快照已替换。' : '自定义快照已保存。')
+    saveMissionSnapshot(caseId, next); onSnapshot(next); setStatus(isSessionOnly(caseId) ? '自定义快照仅在当前页面保留。' : snapshot ? '自定义快照已替换。' : '自定义快照已保存。')
   }
   return <section className='strategy-controls-panel mission-comparison' aria-labelledby={`comparison-${caseId}`}>
     <header><div><span>反事实比较</span><h2 id={`comparison-${caseId}`}>{snapshot ? '自定义快照 / 当前策略' : '默认基线 / 当前策略'}</h2></div><button className='strategy-form-button' type='button' onClick={save}>{snapshot ? '替换快照' : '保存快照'}</button></header>

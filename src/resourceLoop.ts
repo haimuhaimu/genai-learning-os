@@ -17,6 +17,10 @@ const MAX_TEXT_LENGTH = 4000
 const MAX_RESOURCES = 100
 const validCaseIds = new Set<string>(caseIds)
 const sessionRecords = new Map<CaseId, ResourceLoopRecord | null>()
+export function isSessionOnly(caseId: CaseId) {
+  if (sessionRecords.has(caseId)) return true
+  try { return !globalThis.localStorage } catch { return true }
+}
 const validId = (value: unknown): value is string => typeof value === 'string' && /^[a-z][a-zA-Z0-9-]{0,49}$/.test(value)
 const validDate = (value: unknown): value is string => typeof value === 'string' && !Number.isNaN(Date.parse(value))
 const cleanText = (value: unknown) => typeof value === 'string' ? value.trim().slice(0, MAX_TEXT_LENGTH) : ''
@@ -81,10 +85,10 @@ export function sanitizeResourceLoopRecord(raw: unknown): ResourceLoopRecord | n
   }
 }
 
-export function readResourceLoops(storage: Pick<Storage, 'getItem'> = localStorage): ResourceLoopState {
+export function readResourceLoops(storage?: Pick<Storage, 'getItem'>): ResourceLoopState {
   const state: ResourceLoopState = Object.create(null)
   try {
-    const parsed: unknown = JSON.parse(storage.getItem(RESOURCE_LOOP_KEY) ?? '{}')
+    const parsed: unknown = JSON.parse((storage ?? localStorage).getItem(RESOURCE_LOOP_KEY) ?? '{}')
     const safeRoot = parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : null
     const rawCases = safeRoot ? Reflect.get(safeRoot, 'cases') : null
     if (safeRoot && Reflect.get(safeRoot, 'schemaVersion') === 1 && rawCases && typeof rawCases === 'object' && !Array.isArray(rawCases)) for (const raw of Object.values(rawCases)) {
@@ -100,39 +104,39 @@ export function mergeTouchedResource(record: ResourceLoopRecord, resource: Omit<
   return { ...record, resources: [{ ...resource, touchedAt: now }, ...record.resources.filter((item) => item.type !== resource.type || item.id !== resource.id)], updatedAt: now }
 }
 function dispatch(caseId: CaseId, reason: ResourceLoopChangeDetail['reason']) { if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent<ResourceLoopChangeDetail>(RESOURCE_LOOP_EVENT, { detail: { caseId, reason } })) }
-function persist(record: ResourceLoopRecord, reason: ResourceLoopChangeDetail['reason'], storage: ResourceLoopStorage) {
+function persist(record: ResourceLoopRecord, reason: ResourceLoopChangeDetail['reason'], storage?: ResourceLoopStorage) {
   const current = readResourceLoops(storage); current[record.caseId] = record
-  try { storage.setItem(RESOURCE_LOOP_KEY, JSON.stringify({ schemaVersion: 1, cases: current })); sessionRecords.delete(record.caseId) } catch { sessionRecords.set(record.caseId, record) }
+  try { (storage ?? localStorage).setItem(RESOURCE_LOOP_KEY, JSON.stringify({ schemaVersion: 1, cases: current })); sessionRecords.delete(record.caseId) } catch { sessionRecords.set(record.caseId, record) }
   dispatch(record.caseId, reason); return record
 }
-export function saveInitialJudgment(caseId: CaseId, text: string, storage: ResourceLoopStorage = localStorage, now = new Date().toISOString()) {
+export function saveInitialJudgment(caseId: CaseId, text: string, storage?: ResourceLoopStorage, now = new Date().toISOString()) {
   const current = readResourceLoops(storage)[caseId] ?? emptyResourceLoop(caseId, now)
   if (current.initialJudgment) return current
   const initialJudgment = cleanText(text)
   return initialJudgment ? persist({ ...current, initialJudgment, initialUpdatedAt: now, updatedAt: now }, 'initial', storage) : current
 }
-export function saveReviewJudgment(caseId: CaseId, text: string, storage: ResourceLoopStorage = localStorage, now = new Date().toISOString()) {
+export function saveReviewJudgment(caseId: CaseId, text: string, storage?: ResourceLoopStorage, now = new Date().toISOString()) {
   const current = readResourceLoops(storage)[caseId] ?? emptyResourceLoop(caseId, now)
   return persist({ ...current, reviewJudgment: cleanText(text), reviewUpdatedAt: now, updatedAt: now }, 'review', storage)
 }
-export function touchResource(caseId: CaseId, resource: Omit<TouchedResource, 'touchedAt'>, storage: ResourceLoopStorage = localStorage, now = new Date().toISOString()) {
+export function touchResource(caseId: CaseId, resource: Omit<TouchedResource, 'touchedAt'>, storage?: ResourceLoopStorage, now = new Date().toISOString()) {
   return persist(mergeTouchedResource(readResourceLoops(storage)[caseId] ?? emptyResourceLoop(caseId, now), resource, now), 'resource', storage)
 }
-export function saveMissionSnapshot(caseId: CaseId, snapshot: MissionSnapshot, storage: ResourceLoopStorage = localStorage, now = snapshot.savedAt) {
+export function saveMissionSnapshot(caseId: CaseId, snapshot: MissionSnapshot, storage?: ResourceLoopStorage, now = snapshot.savedAt) {
   const current = readResourceLoops(storage)[caseId] ?? emptyResourceLoop(caseId, now)
   return persist({ ...current, missionAttempt: { ...current.missionAttempt, snapshot }, updatedAt: now }, 'mission', storage)
 }
-export function saveMissionStress(caseId: CaseId, lastStress: MissionStressRecord, storage: ResourceLoopStorage = localStorage, now = lastStress.ranAt) {
+export function saveMissionStress(caseId: CaseId, lastStress: MissionStressRecord, storage?: ResourceLoopStorage, now = lastStress.ranAt) {
   const current = readResourceLoops(storage)[caseId] ?? emptyResourceLoop(caseId, now)
   return persist({ ...current, missionAttempt: { ...current.missionAttempt, lastStress }, updatedAt: now }, 'mission', storage)
 }
-export function reopenMissionAttempt(caseId: CaseId, storage: ResourceLoopStorage = localStorage, now = new Date().toISOString()) {
+export function reopenMissionAttempt(caseId: CaseId, storage?: ResourceLoopStorage, now = new Date().toISOString()) {
   const current = readResourceLoops(storage)[caseId] ?? emptyResourceLoop(caseId, now)
   return persist({ ...current, initialJudgment: '', initialUpdatedAt: undefined, missionAttempt: undefined, updatedAt: now }, 'reopen', storage)
 }
-export function clearResourceLoop(caseId: CaseId, storage: ResourceLoopStorage = localStorage) {
+export function clearResourceLoop(caseId: CaseId, storage?: ResourceLoopStorage) {
   const current = readResourceLoops(storage); delete current[caseId]
-  try { storage.setItem(RESOURCE_LOOP_KEY, JSON.stringify({ schemaVersion: 1, cases: current })); sessionRecords.delete(caseId) } catch { sessionRecords.set(caseId, null) }
+  try { (storage ?? localStorage).setItem(RESOURCE_LOOP_KEY, JSON.stringify({ schemaVersion: 1, cases: current })); sessionRecords.delete(caseId) } catch { sessionRecords.set(caseId, null) }
   dispatch(caseId, 'clear'); return true
 }
-export const readResourceLoop = (caseId: CaseId, storage: Pick<Storage, 'getItem'> = localStorage) => readResourceLoops(storage)[caseId]
+export const readResourceLoop = (caseId: CaseId, storage?: Pick<Storage, 'getItem'>) => readResourceLoops(storage)[caseId]

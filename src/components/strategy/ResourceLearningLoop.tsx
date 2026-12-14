@@ -3,6 +3,7 @@ import { CheckCircle2, RotateCcw, ShieldCheck } from 'lucide-react'
 import {
   clearResourceLoop,
   isResourceLoopComplete,
+  isSessionOnly,
   readResourceLoop,
   RESOURCE_LOOP_EVENT,
   saveInitialJudgment,
@@ -18,6 +19,7 @@ export default function ResourceLearningLoop({ caseId, question, children, hideI
   const [initial, setInitial] = useState(record?.initialJudgment ?? '')
   const [review, setReview] = useState(record?.reviewJudgment ?? '')
   const complete = isResourceLoopComplete(record)
+  const temporary = isSessionOnly(caseId)
 
   useEffect(() => {
     const refresh = () => setRecord(readResourceLoop(caseId))
@@ -44,7 +46,7 @@ export default function ResourceLearningLoop({ caseId, question, children, hideI
   return (
     <section className='resource-learning-loop' aria-labelledby={`resource-loop-${caseId}`}>
       <header>
-        <span>资源学习闭环 · 仅保存在当前浏览器</span>
+        <span>资源学习闭环 · {temporary ? '仅在当前页面保留，刷新前请复制' : '仅保存在当前浏览器'}</span>
         <h2 id={`resource-loop-${caseId}`}>先判断，再带着问题触达资源，最后复盘</h2>
         <p><ShieldCheck aria-hidden='true' />回答不会上传。资源“已触达”仅表示你主动打开过，不代表已经看完或学会。</p>
       </header>
@@ -69,7 +71,7 @@ export default function ResourceLearningLoop({ caseId, question, children, hideI
         <label htmlFor={`review-${caseId}`}>写下补充资源后的判断与变化</label>
         <textarea id={`review-${caseId}`} value={review} maxLength={4000} disabled={!record?.initialJudgment} onChange={(event) => setReview(event.target.value)} placeholder='哪些判断保持不变？哪些依据、边界或下一步发生了变化？' />
         <button type='button' disabled={!record?.initialJudgment || !review.trim()} onClick={saveReview}>{record?.reviewJudgment ? '更新复盘判断' : '保存复盘判断'}</button>
-        {record?.reviewJudgment && !record.resources.length ? <p className='resource-loop-warning' role='status'>复盘已保存，但尚未主动打开关联资源，因此还未形成完整资源闭环。</p> : null}
+        {record?.reviewJudgment && !record.resources.length ? <p className='resource-loop-warning' role='status'>{temporary ? '复盘仅在当前页面保留' : '复盘已保存'}，但尚未主动打开关联资源，因此还未形成完整资源闭环。</p> : null}
       </section>
 
       {record?.initialJudgment && record.reviewJudgment ? (

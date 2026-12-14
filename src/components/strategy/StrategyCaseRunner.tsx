@@ -51,8 +51,8 @@ export default function StrategyCaseRunner({ caseId, go }: Props) {
   const saveSummary = (text: string) => {
     const now = new Date().toISOString()
     if (!spec.mission) {
-      saveStrategyEvidence({ caseId: spec.id, routeId: spec.routeId, level: 2, controls, metrics, summaryText: text, updatedAt: now })
-      return true
+      const saved = saveStrategyEvidence({ caseId: spec.id, routeId: spec.routeId, level: 2, controls, metrics, summaryText: text, updatedAt: now })
+      return saved.some((item) => item.caseId === spec.id && item.level >= 2 && item.updatedAt === now)
     }
     const currentRecord = readResourceLoop(caseKey)
     const currentStress = currentRecord?.missionAttempt?.lastStress
